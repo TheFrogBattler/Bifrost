@@ -1,28 +1,31 @@
 import { defineConfig } from 'vitepress'
 
-// https://vitepress.dev/reference/site-config
 export default defineConfig({
   title: "Bifrost",
-  description: "Multi-Agent AI Interface",
+  description: "Multi-Agent AI Desktop Interface",
   themeConfig: {
-    // https://vitepress.dev/reference/default-theme-config
     nav: [
       { text: 'Home', link: '/' },
-      { text: 'Examples', link: '/markdown-examples' }
+      { text: 'Overview', link: '/project-overview' },
+      { text: 'Architecture', link: '/architecture' },
+      { text: 'API Reference', link: '/api-reference' },
+      { text: 'Engineering Log', link: '/engineering-log' }
     ],
 
     sidebar: [
       {
-        text: 'Examples',
+        text: 'Documentation',
         items: [
-          { text: 'Markdown Examples', link: '/markdown-examples' },
-          { text: 'Runtime API Examples', link: '/api-examples' }
+          { text: 'Project Overview', link: '/project-overview' },
+          { text: 'Architecture & Data Flow', link: '/architecture' },
+          { text: 'API & IPC Reference', link: '/api-reference' },
+          { text: 'Engineering Log & Audit', link: '/engineering-log' }
         ]
       }
     ],
 
     socialLinks: [
-      { icon: 'github', link: 'https://github.com/vuejs/vitepress' }
+      { icon: 'github', link: 'https://github.com/TheHeroicFrog1/Bifrost' }
     ]
   }
 })

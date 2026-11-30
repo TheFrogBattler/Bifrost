@@ -1,3 +1,23 @@
-node_modules
+# Dependencies & Virtual Environments
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Build & Release Outputs
 dist/
 release/
+backend/build/
+backend/dist/
+backend/*.spec
+
+# Runtime Logs, Databases & Uploaded Data
+*.log
+backend/error.txt
+backend/bifrost.db
+datasets/
+
+# Docs Cache & Build
+docs/.vitepress/cache/
+docs/.vitepress/dist/

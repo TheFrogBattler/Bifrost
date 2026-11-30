@@ -2,11 +2,12 @@
   "name": "bifrost",
   "version": "1.0.0",
   "description": "Bifrost Multi-Agent AI Interface",
-  "author": "FROGGY <froggy@example.com>",
+  "author": "Bifrost Contributors",
   "main": "main.js",
   "scripts": {
     "start": "electron .",
     "dev": "cd frontend && npm run dev",
+    "dev:app": "node scripts/dev.js",
     "build:frontend": "cd frontend && npm install && npm run build",
     "build:backend:win": "cd backend && python -m PyInstaller --name bifrost-backend --noconsole --onefile main.py",
     "build:backend:mac": "cd backend && python -m PyInstaller --name bifrost-backend --onefile main.py",
@@ -26,6 +27,7 @@
     },
     "files": [
       "main.js",
+      "preload.js",
       "frontend/dist/**/*",
       "build/**/*"
     ],

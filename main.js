@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, Tray, Menu, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, Tray, Menu, ipcMain, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn, spawnSync } = require('child_process');
@@ -8,13 +8,14 @@ let mainWindow;
 let backendProcess;
 let tray = null;
 let isQuitting = false;
+let backendPort = 8000;
 
 const getSettingsPath = () => path.join(app.getPath('userData'), 'settings.json');
 
 const getSettings = () => {
   try {
     return JSON.parse(fs.readFileSync(getSettingsPath(), 'utf8'));
-  } catch (e) {
+  } catch {
     return { closeBehavior: 'ask' };
   }
 };
@@ -25,6 +26,7 @@ const saveSettings = (settings) => {
 
 ipcMain.handle('get-settings', () => getSettings());
 ipcMain.on('save-settings', (event, settings) => saveSettings(settings));
+ipcMain.handle('get-backend-url', () => `http://127.0.0.1:${backendPort}`);
 ipcMain.handle('select-directory', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     properties: ['openDirectory']
@@ -32,6 +34,50 @@ ipcMain.handle('select-directory', async () => {
   if (result.canceled) return null;
   return result.filePaths[0];
 });
+ipcMain.handle('encrypt-secret', (_event, value) => {
+  if (!value || typeof value !== 'string') return '';
+  if (value.startsWith('enc:')) return value;
+  try {
+    if (safeStorage.isEncryptionAvailable()) {
+      return `enc:${safeStorage.encryptString(value).toString('base64')}`;
+    }
+  } catch (err) {
+    console.warn('safeStorage encryption unavailable:', err);
+  }
+  return value;
+});
+ipcMain.handle('decrypt-secret', (_event, value) => {
+  if (!value || typeof value !== 'string') return '';
+  if (!value.startsWith('enc:')) return value;
+  try {
+    if (safeStorage.isEncryptionAvailable()) {
+      const buf = Buffer.from(value.slice(4), 'base64');
+      return safeStorage.decryptString(buf);
+    }
+  } catch (err) {
+    console.warn('safeStorage decryption failed:', err);
+  }
+  return '';
+});
+
+function findAvailablePort(preferredPort = 8000) {
+  return new Promise((resolve) => {
+    const server = net.createServer();
+    server.unref();
+    server.on('error', () => {
+      const fallback = net.createServer();
+      fallback.unref();
+      fallback.listen(0, '127.0.0.1', () => {
+        const assigned = fallback.address().port;
+        fallback.close(() => resolve(assigned));
+      });
+    });
+    server.listen(preferredPort, '127.0.0.1', () => {
+      const assigned = server.address().port;
+      server.close(() => resolve(assigned));
+    });
+  });
+}
 
 function createTray() {
   if (tray) return;
@@ -76,14 +122,15 @@ function getBackendPath() {
 }
 
 function startBackend() {
-  return new Promise((resolve, reject) => {
+  return new Promise(async (resolve, reject) => {
+    backendPort = await findAvailablePort(8000);
     const { path: backendPath, isDev } = getBackendPath();
 
     let spawnCmd;
     let spawnArgs;
 
     if (isDev) {
-      console.log('Running in development mode. Automatically spawning Python backend...');
+      console.log(`Running in development mode. Spawning Python backend on port ${backendPort}...`);
       // Use venv Python for reliability if available
       const venvPython = path.join(__dirname, '.venv', 'Scripts', 'python.exe');
       const venvPythonUnix = path.join(__dirname, '.venv', 'bin', 'python');
@@ -96,12 +143,12 @@ function startBackend() {
       }
       spawnArgs = [path.join(__dirname, 'backend', 'main.py')];
     } else {
-      console.log('Starting compiled backend:', backendPath);
+      console.log(`Starting compiled backend on port ${backendPort}:`, backendPath);
       spawnCmd = backendPath;
       spawnArgs = [];
     }
     
-    let env = { ...process.env };
+    let env = { ...process.env, BIFROST_PORT: String(backendPort) };
     let settings = getSettings();
     if (settings.dataPath) {
       env.BIFROST_DATA_PATH = settings.dataPath;
@@ -184,7 +231,7 @@ function startBackend() {
         socket.destroy();
         setTimeout(checkPort, 500);
       });
-      socket.connect(8000, '127.0.0.1');
+      socket.connect(backendPort, '127.0.0.1');
     };
 
     checkPort();
@@ -197,8 +244,9 @@ function createWindow() {
     height: 800,
     icon: path.join(__dirname, 'build/icon.png'),
     webPreferences: {
-      nodeIntegration: true,
-      contextIsolation: false
+      preload: path.join(__dirname, 'preload.js'),
+      nodeIntegration: false,
+      contextIsolation: true
     },
     autoHideMenuBar: true
   });
@@ -207,8 +255,19 @@ function createWindow() {
 
   const isDev = !app.isPackaged;
   if (isDev) {
-    // Dev: React server
-    mainWindow.loadURL('http://localhost:5173');
+    const devUrl = process.env.BIFROST_DEV_URL || 'http://localhost:5173';
+    mainWindow.loadURL(devUrl).catch(() => {
+      const distIndex = path.join(__dirname, 'frontend/dist/index.html');
+      if (fs.existsSync(distIndex)) {
+        mainWindow.loadFile(distIndex);
+      }
+    });
+    mainWindow.webContents.on('did-fail-load', () => {
+      const distIndex = path.join(__dirname, 'frontend/dist/index.html');
+      if (fs.existsSync(distIndex)) {
+        mainWindow.loadFile(distIndex);
+      }
+    });
     mainWindow.webContents.openDevTools();
   } else {
     // Prod: Local file
